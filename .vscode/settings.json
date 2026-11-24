@@ -1,0 +1,7 @@
+{
+  "clangd.arguments": [
+    "--query-driver=**/arm-none-eabi-gcc*.exe",
+    "--query-driver=**/arm-none-eabi-g++*.exe"
+  ],
+  "C_Cpp.intelliSenseEngine": "disabled"
+}

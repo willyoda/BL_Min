@@ -1,0 +1,17 @@
+CompileFlags:
+  Add:
+    - --target=arm-none-eabi
+    - -mcpu=cortex-m7
+    - -mthumb
+    - -std=gnu11
+    - -DGD32H73X_75X
+    - -DGD_ECLIPSE_GCC
+    - -DUSE_STDPERIPH_DRIVER
+    - -ID:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/workspace/BL_min/Firmware/CMSIS
+    - -ID:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/workspace/BL_min/Firmware/CMSIS/GD/GD32H73x_75x/Include
+    - -ID:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/workspace/BL_min/Firmware/GD32H73x_75x_standard_peripheral/Include
+    - -ID:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/workspace/BL_min/inc
+  Remove:
+    - -m.*
+    - --target=.*
+Compiler: D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/plugins/com.gd.tools.gdarmgcc15.2.1_2.0.0.202610230632/Tools/GdARMGCC15.2.1/bin/arm-none-eabi-gcc.exe
