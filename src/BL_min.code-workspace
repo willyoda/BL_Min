@@ -1,0 +1,24 @@
+{
+  "folders": [
+    {
+      "name": "BL_min",
+      "path": ".."
+    },
+    {
+      "name": "myled_app1_fast",
+      "path": "../../myled_app1_fast"
+    }
+  ],
+  "settings": {
+    "clangd.arguments": [
+      "--query-driver=**/arm-none-eabi-gcc*.exe",
+      "--query-driver=**/arm-none-eabi-g++*.exe"
+    ],
+    "C_Cpp.intelliSenseEngine": "disabled"
+  },
+  "extensions": {
+    "recommendations": [
+      "marus25.cortex-debug"
+    ]
+  }
+}

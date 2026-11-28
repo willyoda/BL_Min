@@ -34,6 +34,12 @@ OF SUCH DAMAGE.
 
 #include "gd32h73x_75x.h"
 #include "systick.h"
+#include "flash_ops.h"
+
+/* 1 = param-sector erase/write experiment; 0 = normal App jump */
+#ifndef FLASH_OPS_EXPERIMENT
+#define FLASH_OPS_EXPERIMENT 1
+#endif
 
 /*!
     \brief      enable the CPU Chache
@@ -66,6 +72,19 @@ static void led_off(void)
     gpio_bit_reset(GPIOC, GPIO_PIN_6);
 }
 
+static void led_blink(uint32_t times, uint32_t on_ms, uint32_t off_ms)
+{
+    uint32_t i;
+
+    for (i = 0U; i < times; i++) {
+        led_on();
+        delay_ms(on_ms);
+        led_off();
+        delay_ms(off_ms);
+    }
+}
+
+#if (FLASH_OPS_EXPERIMENT == 0)
 #define APP_BASE      0x08010000U          /* APP A 区基址（分区表） */
 
 /* 检查 App 向量表是否合法：初始 SP 必须落在 RAM 区间内 */
@@ -107,8 +126,101 @@ static void app_jump(void)
         : "memory"
     );
 }
+#else
+/* Debugger watch helper: 1=erased, 2=written, 3=and-demo done.
+ * AXISRAM is D-Cacheable; DAP/GDB reads bypass CPU cache, so flush after write. */
+volatile uint32_t g_flash_exp_stage;
+volatile int32_t  g_flash_exp_err;
+uint8_t  ffchk[16];
 
+static void flash_exp_publish(void)
+{
+    SCB_CleanDCache_by_Addr((void *)&g_flash_exp_stage, (int32_t)sizeof(g_flash_exp_stage));
+    SCB_CleanDCache_by_Addr((void *)&g_flash_exp_err, (int32_t)sizeof(g_flash_exp_err));
+    SCB_CleanDCache_by_Addr((void *)ffchk, (int32_t)sizeof(ffchk));
+}
 
+static void flash_exp_fail(int32_t err)
+{
+    uint32_t groups = 3U;
+
+    g_flash_exp_err = err;
+    flash_exp_publish();
+    if (err == FLASH_ERR_ADDR) {
+        groups = 1U;
+    } else if (err == FLASH_ERR_TIMEOUT) {
+        groups = 2U;
+    } else if (err == FLASH_ERR_VERIFY) {
+        groups = 3U;
+    }
+
+    while (1) {
+        led_blink(groups, 80U, 80U);
+        delay_ms(600U);
+    }
+}
+
+static void flash_ops_experiment(void)
+{
+    static const uint32_t pattern1[4] = {
+        0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U
+    };
+    static const uint32_t pattern2[4] = {
+        0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U
+    };
+    uint32_t old[4];
+    uint32_t got[4];
+
+    int32_t  err;
+    uint32_t i;
+
+    g_flash_exp_stage = 0U;
+    g_flash_exp_err = FLASH_OK;
+    flash_exp_publish();
+
+    err = flash_erase_sector(PART_PARAM_BASE);
+    if (err != FLASH_OK) {
+        flash_exp_fail(err);
+    }
+
+    flash_read(PART_PARAM_BASE, ffchk, sizeof(ffchk));
+    for (i = 0U; i < sizeof(ffchk); i++) {
+        if (ffchk[i] != 0xFFU) {
+            flash_exp_fail(FLASH_ERR_VERIFY);
+        }
+    }
+    g_flash_exp_stage = 1U; /* Memory @0x08210000 should be all 0xFF */
+    flash_exp_publish();
+
+    err = flash_write(PART_PARAM_BASE, (const uint8_t *)pattern1, sizeof(pattern1));
+    if (err != FLASH_OK) {
+        flash_exp_fail(err);
+    }
+    flash_read(PART_PARAM_BASE, (uint8_t *)old, sizeof(old));
+    g_flash_exp_stage = 2U; /* Memory should show 11 22 33 44 ... */
+    flash_exp_publish();
+
+    /* no erase: program 0 → readback ≈ old & new (here all zeros) */
+    err = flash_write(PART_PARAM_BASE, (const uint8_t *)pattern2, sizeof(pattern2));
+    if (err != FLASH_OK) {
+        flash_exp_fail(err);
+    }
+    flash_read(PART_PARAM_BASE, (uint8_t *)got, sizeof(got));
+    for (i = 0U; i < 4U; i++) {
+        if (got[i] != (old[i] & pattern2[i])) {
+            flash_exp_fail(FLASH_ERR_VERIFY);
+        }
+    }
+    g_flash_exp_stage = 3U;
+    flash_exp_publish();
+
+    /* success: slow blink twice, then stay on */
+    led_blink(2U, 500U, 500U);
+    led_on();
+    while (1) {
+    }
+}
+#endif
 
 /*!
     \brief      main function
@@ -132,13 +244,17 @@ int main(void)
     /* reset LED GPIO pin */
     gpio_bit_reset(GPIOC, GPIO_PIN_6);
 
-    for (int i = 0; i < 3; i++) { led_on(); delay_ms(200); led_off(); delay_ms(200); }  // 原有 3 下
+    led_blink(3U, 50,50U);  /* boot marker */
 
+#if (FLASH_OPS_EXPERIMENT != 0)
+    flash_ops_experiment();
+#else
     if (!app_is_valid()) {
-        for (int i = 0; i < 5; i++) { led_on(); delay_ms(80); led_off(); delay_ms(80); } // 快闪 5 下 = 校验失败
+        led_blink(5U, 80U, 80U); /* fast 5 = vector check failed */
         while (1);
     }
 
-    for (int i = 0; i < 2; i++) { led_on(); delay_ms(500); led_off(); delay_ms(500); }   // 慢闪 2 下 = 即将跳转
+    led_blink(2U, 500U, 500U);   /* slow 2 = about to jump */
     app_jump();
+#endif
 }

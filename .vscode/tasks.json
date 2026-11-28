@@ -1,0 +1,24 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build BL_min",
+      "type": "shell",
+      "command": "$env:PATH = 'D:\\gd_src\\GD32EB_v1.5.12_Rel\\GD32EB\\plugins\\com.gd.tools.gdarmgcc15.2.1_2.0.0.202610230632\\Tools\\GdARMGCC15.2.1\\bin;D:\\gd_src\\GD32EB_v1.5.12_Rel\\GD32EB\\plugins\\com.gd.tools.make4.2.1_1.0.0.202604291641\\Tools\\BuildTools4.2.1\\bin;' + $env:PATH; make all",
+      "options": {
+        "cwd": "${workspaceFolder}/GD ARM MCU Debug",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": ["-NoProfile", "-Command"]
+        }
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [
+        "$gcc"
+      ]
+    }
+  ]
+}
