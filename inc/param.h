@@ -17,6 +17,14 @@
 #define PARAM_BANK_B         1U
 #define PARAM_PENDING_NONE   0xFFFFFFFFU
 
+/* upgrade / boot state (param_record_t.state) */
+#define STATE_IDLE           0U
+#define STATE_DOWNLOADING    1U
+#define STATE_VERIFYING      2U
+#define STATE_PENDING_BOOT   3U
+#define STATE_CONFIRMING     4U
+#define STATE_ROLLBACK       5U
+
 #define PARAM_RECORD_SIZE    64U
 #define PARAM_CRC_DATA_SIZE  60U   /* bytes covered by crc (excludes crc itself) */
 

@@ -36,14 +36,16 @@ OF SUCH DAMAGE.
 #include "systick.h"
 #include "flash_ops.h"
 #include "param.h"
+#include "boot.h"
 
 /*
- * 0 = normal App jump (lesson 01)
+ * 0 = jump APP A (lesson 01)
  * 1 = flash erase/write experiment (lesson 02 stage 1)
  * 2 = param dual-slot experiment (lesson 02 stage 2)
+ * 3 = boot_main IDLE arbitration (lesson 03 steps 1-3)
  */
 #ifndef BL_EXPERIMENT_MODE
-#define BL_EXPERIMENT_MODE 2
+#define BL_EXPERIMENT_MODE 3
 #endif
 
 static void cache_enable(void)
@@ -52,12 +54,17 @@ static void cache_enable(void)
     SCB_EnableDCache();
 }
 
-/* Board LEDs on GPIOC: PIN6 / PIN7 / PIN8 / PIN9 (same as myled_fast_64K) */
+/* Board LEDs on GPIOC (same as myled_fast_64K):
+ *   LED1 = GPIO_PIN_6 = PC6
+ *   LED2 = GPIO_PIN_7 = PC7
+ *   LED3 = GPIO_PIN_8 = PC8
+ *   LED4 = GPIO_PIN_9 = PC9
+ */
 #define LED_ALL   (GPIO_PIN_6 | GPIO_PIN_7 | GPIO_PIN_8 | GPIO_PIN_9)
-#define LED1      GPIO_PIN_6
-#define LED2      GPIO_PIN_7
-#define LED3      GPIO_PIN_8
-#define LED4      GPIO_PIN_9
+#define LED1      GPIO_PIN_6   /* PC6 */
+#define LED2      GPIO_PIN_7   /* PC7 */
+#define LED3      GPIO_PIN_8   /* PC8 */
+#define LED4      GPIO_PIN_9   /* PC9 */
 
 static void delay_ms(uint32_t ms)
 {
@@ -102,48 +109,7 @@ static void led_blink(uint32_t times, uint32_t on_ms, uint32_t off_ms)
     }
 }
 
-#if (BL_EXPERIMENT_MODE == 0)
-#define APP_BASE      0x08010000U
-
-static int app_is_valid(void)
-{
-    uint32_t sp = *(volatile uint32_t *)APP_BASE;
-
-    if ((sp & 0x3U) != 0U) {
-        return 0;
-    }
-
-    {
-        int in_dtcm = (sp >= 0x20000000U && sp <= 0x20080000U);
-        int in_axi  = (sp >= 0x24000000U && sp <= 0x24100000U);
-        return (in_dtcm || in_axi) ? 1 : 0;
-    }
-}
-
-static void app_jump(void)
-{
-    uint32_t sp    = *(volatile uint32_t *)APP_BASE;
-    uint32_t reset = *(volatile uint32_t *)(APP_BASE + 4U);
-
-    __disable_irq();
-    SysTick->CTRL = 0U;
-    SCB_CleanInvalidateDCache();
-    SCB_InvalidateICache();
-    SCB->VTOR = APP_BASE;
-    __DSB();
-    __ISB();
-
-    __asm volatile(
-        "msr msp, %0  \n"
-        "cpsie i      \n"
-        "bx   %1      \n"
-        :
-        : "r"(sp), "r"(reset)
-        : "memory"
-    );
-}
-
-#elif (BL_EXPERIMENT_MODE == 1)
+#if (BL_EXPERIMENT_MODE == 1)
 
 volatile uint32_t g_flash_exp_stage;
 volatile int32_t  g_flash_exp_err;
@@ -234,7 +200,7 @@ static void flash_ops_experiment(void)
     }
 }
 
-#else /* BL_EXPERIMENT_MODE == 2 */
+#elif (BL_EXPERIMENT_MODE == 2)
 
 /* 1=first save, 2=reload ok, 3=10x alternate ok */
 volatile uint32_t g_param_exp_stage;
@@ -408,19 +374,22 @@ int main(void)
     gpio_output_options_set(GPIOC, GPIO_OTYPE_PP, GPIO_OSPEED_60MHZ, LED_ALL);
     led_all_off();
 
-    led_blink(3U, 50U, 50U); /* boot marker on LED1 */
+    led_blink(3U, 50U, 50U); /* boot marker: LED1/PC6 */
 
 #if (BL_EXPERIMENT_MODE == 1)
     flash_ops_experiment();
 #elif (BL_EXPERIMENT_MODE == 2)
     param_dual_experiment();
+#elif (BL_EXPERIMENT_MODE == 3)
+    led_blink(2U, 200U, 200U); /* about to arbitrate: LED1/PC6 */
+    boot_main();
 #else
-    if (!app_is_valid()) {
-        led_blink(5U, 80U, 80U);
+    led_blink(2U, 500U, 500U);
+    if (jump_to_bank(PART_APPA_BASE) != 0) {
         while (1) {
+            led_blink(5U, 80U, 80U);
+            delay_ms(600U);
         }
     }
-    led_blink(2U, 500U, 500U);
-    app_jump();
 #endif
 }

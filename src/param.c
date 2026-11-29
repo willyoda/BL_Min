@@ -74,6 +74,7 @@ void param_set_default(param_record_t *out)
     out->magic = PARAM_MAGIC;
     out->active_bank = PARAM_BANK_A;
     out->pending_bank = PARAM_PENDING_NONE;
+    out->state = STATE_IDLE;
     out->seq = 0U;
     /* crc filled by param_save */
 }
