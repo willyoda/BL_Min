@@ -366,7 +366,7 @@ static void param_dual_experiment(void)
 
 int main(void)
 {
-    cache_enable();
+     cache_enable();
     systick_config();
 
     rcu_periph_clock_enable(RCU_GPIOC);

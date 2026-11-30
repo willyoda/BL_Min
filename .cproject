@@ -33,6 +33,7 @@
 							<option id="com.gigadevice.mbs.arm.option.toolChain.size.80313116" superClass="com.gigadevice.mbs.arm.option.toolChain.size" value="arm-none-eabi-size" valueType="string"/>
 							<option id="com.gigadevice.mbs.arm.option.toolChain.path.1157565932" superClass="com.gigadevice.mbs.arm.option.toolChain.path" value="Tools/GdARMGCC15.2.1/bin" valueType="string"/>
 							<option id="com.gigadevice.mbs.arm.option.toolChain.buildToolPath.604411506" superClass="com.gigadevice.mbs.arm.option.toolChain.buildToolPath" value="Tools/BuildTools4.2.1/bin" valueType="string"/>
+							<option id="com.gigadevice.mbs.arm.option.targetProcessor.allOptions.1341917492" superClass="com.gigadevice.mbs.arm.option.targetProcessor.allOptions" value="-mcpu=cortex-m7 -mthumb" valueType="string"/>
 							<targetPlatform archList="all" binaryParser="org.eclipse.cdt.core.ELF" id="com.gigadevice.mbs.arm.targetPlatform.1829422716" isAbstract="false" osList="all" superClass="com.gigadevice.mbs.arm.targetPlatform"/>
 							<builder buildPath="${workspace_loc:/BL_min}/GD ARM MCU Debug" id="com.gigadevice.mbs.arm.builder.254159571" managedBuildOn="true" name="Gnu Make Builder.GD ARM MCU Debug" superClass="com.gigadevice.mbs.arm.builder"/>
 							<tool id="com.gigadevice.mbs.arm.tool.CCompiler.505226458" name="GD ARM MCU C Compiler" superClass="com.gigadevice.mbs.arm.tool.CCompiler">
@@ -121,6 +122,7 @@
 							<option id="com.gigadevice.mbs.arm.option.toolChain.size.284165085" superClass="com.gigadevice.mbs.arm.option.toolChain.size" value="arm-none-eabi-size" valueType="string"/>
 							<option id="com.gigadevice.mbs.arm.option.toolChain.path.1797001489" superClass="com.gigadevice.mbs.arm.option.toolChain.path" value="Tools/GdARMGCC15.2.1/bin" valueType="string"/>
 							<option id="com.gigadevice.mbs.arm.option.toolChain.buildToolPath.276599269" superClass="com.gigadevice.mbs.arm.option.toolChain.buildToolPath" value="Tools/BuildTools4.2.1/bin" valueType="string"/>
+							<option id="com.gigadevice.mbs.arm.option.targetProcessor.allOptions.1485797490" superClass="com.gigadevice.mbs.arm.option.targetProcessor.allOptions" value="-mcpu=cortex-m7 -mthumb" valueType="string"/>
 							<targetPlatform archList="all" binaryParser="org.eclipse.cdt.core.ELF" id="com.gigadevice.mbs.arm.targetPlatform.821806206" isAbstract="false" osList="all" superClass="com.gigadevice.mbs.arm.targetPlatform"/>
 							<builder buildPath="${workspace_loc:/BL_min}/GD ARM MCU Release" id="com.gigadevice.mbs.arm.builder.525096784" managedBuildOn="true" name="Gnu Make Builder.GD ARM MCU Release" superClass="com.gigadevice.mbs.arm.builder"/>
 							<tool id="com.gigadevice.mbs.arm.tool.CCompiler.1443760479" name="GD ARM MCU C Compiler" superClass="com.gigadevice.mbs.arm.tool.CCompiler">
