@@ -134,6 +134,19 @@ int32_t boot_main(void)
         recovery_hang();
     }
 
+    /* manual A/B toggle: PA0 held at reset posted this request */
+    if (rec.switch_bank_req == PARAM_BANK_SWITCH_REQ) {
+        rec.switch_bank_req = 0U;
+        rec.rollback_flag   = 0U;
+        rec.active_bank     = (rec.active_bank == PARAM_BANK_A) ? PARAM_BANK_B : PARAM_BANK_A;
+        rec.pending_bank    = PARAM_PENDING_NONE;
+        rec.state           = STATE_IDLE;
+        rec.boot_try_count  = 0U;
+        if (param_save(&rec) != PARAM_OK) {
+            recovery_hang();
+        }
+    }
+
     /* step 4: manual rollback request */
     if (rec.rollback_flag != 0U) {
         rec.rollback_flag = 0U;

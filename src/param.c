@@ -160,3 +160,22 @@ int32_t param_save(const param_record_t *in)
     (void)s_have_active;
     return PARAM_OK;
 }
+
+/*
+ * Post a manual A/B toggle request. The switch itself is performed by
+ * boot_main() on the next arbitration, so all active_bank changes stay
+ * in one place and always go through param_save().
+ */
+int32_t param_request_bank_switch(void)
+{
+    param_record_t rec;
+    int32_t err;
+
+    err = param_load(&rec);
+    if (err != PARAM_OK) {
+        return err;
+    }
+
+    rec.switch_bank_req = PARAM_BANK_SWITCH_REQ;
+    return param_save(&rec);
+}

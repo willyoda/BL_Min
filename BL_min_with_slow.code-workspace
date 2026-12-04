@@ -5,8 +5,8 @@
       "path": "."
     },
     {
-      "name": "myled_app1_fast",
-      "path": "../myled_app1_fast"
+      "name": "myled_slow_64K (App B)",
+      "path": "../myled_slow_64K"
     }
   ],
   "settings": {
@@ -15,10 +15,5 @@
       "--query-driver=**/arm-none-eabi-g++*.exe"
     ],
     "C_Cpp.intelliSenseEngine": "disabled"
-  },
-  "extensions": {
-    "recommendations": [
-      "marus25.cortex-debug"
-    ]
   }
 }

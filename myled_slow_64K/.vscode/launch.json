@@ -1,0 +1,28 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "myled_fast_64K (GD-Link / OpenOCD)",
+      "type": "cortex-debug",
+      "request": "launch",
+      "servertype": "openocd",
+      "cwd": "${workspaceFolder}",
+      "executable": "${workspaceFolder}/GD ARM MCU Debug/myled_fast_64K.elf",
+      "configFiles": [
+        "${workspaceFolder}/openocd_gdlink/openocd_gdlink.cfg"
+      ],
+      "serverpath": "D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/plugins/com.gd.tools.openocd_1.0.5.202610230124/Tools/OpenOCD/bin/openocd.exe",
+      "armToolchainPath": "D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/plugins/com.gd.tools.gdarmgcc15.2.1_2.0.0.202610230632/Tools/GdARMGCC15.2.1/bin",
+      "gdbPath": "D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/plugins/com.gd.tools.gdarmgcc15.2.1_2.0.0.202610230632/Tools/GdARMGCC15.2.1/bin/arm-none-eabi-gdb.exe",
+      "device": "GD32H757",
+      "runToEntryPoint": "main",
+      "showDevDebugOutput": "none",
+      "openOCDLaunchCommands": [
+        "reset_config none"
+      ],
+      "overrideResetCommands": [
+        "monitor reset init"
+      ]
+    }
+  ]
+}

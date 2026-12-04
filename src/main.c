@@ -109,6 +109,38 @@ static void led_blink(uint32_t times, uint32_t on_ms, uint32_t off_ms)
     }
 }
 
+static void led_blink_mask(uint32_t pins, uint32_t times, uint32_t on_ms, uint32_t off_ms)
+{
+    uint32_t i;
+
+    for (i = 0U; i < times; i++) {
+        led_on_mask(pins);
+        delay_ms(on_ms);
+        led_off_mask(pins);
+        delay_ms(off_ms);
+    }
+}
+
+/* User key on GD32H757V-START: PA0, external pull-up, pressed = RESET/low.
+ * Read only at boot so the App owns no flash-write responsibility. */
+#define KEY_GPIO_PORT  GPIOA
+#define KEY_GPIO_PIN   GPIO_PIN_0
+
+static void key_init(void)
+{
+    rcu_periph_clock_enable(RCU_GPIOA);
+    gpio_mode_set(KEY_GPIO_PORT, GPIO_MODE_INPUT, GPIO_PUPD_NONE, KEY_GPIO_PIN);
+}
+
+static int key_held_ms(uint32_t ms)
+{
+    if (gpio_input_bit_get(KEY_GPIO_PORT, KEY_GPIO_PIN) != RESET) {
+        return 0;
+    }
+    delay_ms(ms);
+    return (gpio_input_bit_get(KEY_GPIO_PORT, KEY_GPIO_PIN) == RESET) ? 1 : 0;
+}
+
 #if (BL_EXPERIMENT_MODE == 1)
 
 volatile uint32_t g_flash_exp_stage;
@@ -285,6 +317,7 @@ static void param_dual_experiment(void)
 
     param_set_default(&rec);
     rec.fw_ver = 0x00010000U;
+    rec.active_bank = PARAM_BANK_B; /* board test: after save, mode3 should jump App B */
     /* stack is D-cacheable; DAP/GDB bypasses CPU cache — flush before watch */
     SCB_CleanDCache_by_Addr((void *)&rec, (int32_t)sizeof(rec));
     err = param_save(&rec);
@@ -312,7 +345,7 @@ static void param_dual_experiment(void)
         param_exp_fail(err);
     }
     if ((check.magic != PARAM_MAGIC) ||
-        (check.active_bank != PARAM_BANK_A) ||
+        (check.active_bank != PARAM_BANK_B) || /* must match the save above */
         (check.fw_ver != 0x00010000U) ||
         (check.seq != 0U)) {
         param_exp_fail(PARAM_ERR_FLASH);
@@ -373,6 +406,19 @@ int main(void)
     gpio_mode_set(GPIOC, GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, LED_ALL);
     gpio_output_options_set(GPIOC, GPIO_OTYPE_PP, GPIO_OSPEED_60MHZ, LED_ALL);
     led_all_off();
+
+#if (BL_EXPERIMENT_MODE == 3)
+    /* Hold PA0 across reset to request an A/B switch. Plain reset does nothing. */
+    key_init();
+    if (key_held_ms(100U)) {
+        led_blink_mask(LED2 | LED3, 2U, 100U, 100U); /* request accepted */
+        if (param_request_bank_switch() != PARAM_OK) {
+            led_blink_mask(LED4, 5U, 80U, 80U);       /* no valid param slot */
+            while (1) {
+            }
+        }
+    }
+#endif
 
     led_blink(3U, 50U, 50U); /* boot marker: LED1/PC6 */
 

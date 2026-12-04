@@ -28,6 +28,10 @@
 #define PARAM_RECORD_SIZE    64U
 #define PARAM_CRC_DATA_SIZE  60U   /* bytes covered by crc (excludes crc itself) */
 
+/* Manual bank switch request, set by BL when PA0 is held at reset.
+ * Uses a magic value so erased/garbage flash cannot trigger a switch. */
+#define PARAM_BANK_SWITCH_REQ  0x5AA5C33CU
+
 typedef enum {
     PARAM_OK = 0,
     PARAM_ERR_NONE,       /* no valid slot */
@@ -37,7 +41,8 @@ typedef enum {
 
 /*
  * Layout = 64B. CRC covers the first 60 bytes.
- * seq is carved from the reserved area (not fw_ver / boot_try_count).
+ * seq and switch_bank_req are carved from the reserved area
+ * (not fw_ver / boot_try_count).
  */
 typedef struct {
     uint32_t magic;
@@ -50,13 +55,15 @@ typedef struct {
     uint32_t boot_try_count;
     uint32_t rollback_flag;
     uint32_t seq;             /* increments on every param_save */
-    uint8_t  reserved[20];
+    uint32_t switch_bank_req; /* PARAM_BANK_SWITCH_REQ = manual A/B toggle */
+    uint8_t  reserved[16];
     uint32_t crc;             /* CRC32 of first 60 bytes */
 } param_record_t;
 
 void    param_set_default(param_record_t *out);
 int32_t param_load(param_record_t *out);            /* PARAM_OK or error */
 int32_t param_save(const param_record_t *in);       /* writes the inactive slot */
+int32_t param_request_bank_switch(void);            /* set manual A/B toggle request */
 
 /* debug helpers updated by load/save */
 uint32_t param_active_slot(void);                   /* 0 or 1; only valid after successful load/save */
