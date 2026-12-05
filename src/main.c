@@ -37,6 +37,7 @@ OF SUCH DAMAGE.
 #include "flash_ops.h"
 #include "param.h"
 #include "boot.h"
+#include "download.h"
 
 /*
  * 0 = jump APP A (lesson 01)
@@ -408,13 +409,21 @@ int main(void)
     led_all_off();
 
 #if (BL_EXPERIMENT_MODE == 3)
-    /* Hold PA0 across reset to request an A/B switch. Plain reset does nothing. */
+    /* PA0 at reset:
+     *   short hold (~100 ms) -> toggle A/B, then jump
+     *   long hold  (>2 s)    -> stay in BL and receive an Intel HEX image into B
+     * Plain reset does nothing. */
     key_init();
     if (key_held_ms(100U)) {
-        led_blink_mask(LED2 | LED3, 2U, 100U, 100U); /* request accepted */
-        if (param_request_bank_switch() != PARAM_OK) {
-            led_blink_mask(LED4, 5U, 80U, 80U);       /* no valid param slot */
-            while (1) {
+        if (key_held_ms(2000U)) {
+            led_blink_mask(LED4, 3U, 100U, 100U); /* upgrade mode marker */
+            download_mode(PARAM_BANK_B);
+        } else {
+            led_blink_mask(LED2 | LED3, 2U, 100U, 100U); /* switch request accepted */
+            if (param_request_bank_switch() != PARAM_OK) {
+                led_blink_mask(LED4, 5U, 80U, 80U);      /* no valid param slot */
+                while (1) {
+                }
             }
         }
     }

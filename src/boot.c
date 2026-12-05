@@ -6,6 +6,7 @@
 #include "boot.h"
 #include "gd32h73x_75x.h"
 #include "systick.h"
+#include "download.h"
 
 static int bank_sp_ok(uint32_t sp)
 {
@@ -69,16 +70,6 @@ static void recovery_hang(void)
     }
 }
 
-static void download_hang(void)
-{
-    /* LED2+LED3: DOWNLOADING — stay in BL (lesson 04 later) */
-    while (1) {
-        gpio_bit_set(GPIOC, GPIO_PIN_7 | GPIO_PIN_8);
-        delay_1ms(400U);
-        gpio_bit_reset(GPIOC, GPIO_PIN_7 | GPIO_PIN_8);
-        delay_1ms(400U);
-    }
-}
 
 static int bank_is_ab(uint32_t bank)
 {
@@ -178,7 +169,8 @@ int32_t boot_main(void)
         break;
 
     case STATE_DOWNLOADING:
-        download_hang();
+        /* resume the interrupted download: BL must not jump into a half-written image */
+        download_mode(rec.pending_bank);
         break;
 
     case STATE_IDLE:

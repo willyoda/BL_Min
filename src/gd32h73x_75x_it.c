@@ -35,6 +35,15 @@ OF SUCH DAMAGE.
 #include "gd32h73x_75x_it.h"
 #include "main.h"
 #include "systick.h"
+#include "download.h"
+
+/*!
+    \brief      USART0 RX: move one byte into SRAM line buffer, no flash work here
+*/
+void USART0_IRQHandler(void)
+{
+    download_uart_rx_isr();
+}
 
 /*!
     \brief      this function handles NMI exception
