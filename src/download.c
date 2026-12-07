@@ -222,26 +222,6 @@ static int ihex_parse(const uint8_t *line, uint32_t len,
     return 0;
 }
 
-static int hex_to_u32(const uint8_t *s, uint32_t len, uint32_t *out)
-{
-    uint32_t v = 0U;
-    uint32_t i;
-
-    if (len == 0U) {
-        return -1;
-    }
-    for (i = 0U; i < len; i++) {
-        int n = hex_nib(s[i]);
-
-        if (n < 0) {
-            return -1;
-        }
-        v = (v << 4) | (uint32_t)n;
-    }
-    *out = v;
-    return 0;
-}
-
 /* IEEE 802.3 CRC-32, identical to param.c so lesson 05 can verify it. */
 static uint32_t flash_crc32(uint32_t base, uint32_t len)
 {
@@ -345,9 +325,6 @@ int32_t download_mode(uint32_t target_bank)
     }
     led_mask(DL_LED2 | DL_LED3, 0);
 
-    /* D-cache may hold stale lines for the SRAM buffer touched by the ISR */
-    SCB_InvalidateDCache_by_Addr((void *)(uintptr_t)s_rx, (int32_t)s_rx_len);
-
     /* ③ erase the whole pending bank before writing any line */
     uart_puts("ERASE...\r\n");
     led_mask(DL_LED2, 1);
@@ -398,9 +375,10 @@ int32_t download_mode(uint32_t target_bank)
                     break;
                 }
                 case 0x04U: {
-                    uint32_t upper = 0U;
+                    /* data[] already binary from ihex_parse; do not re-parse as ASCII */
+                    if (dlen == 2U) {
+                        uint32_t upper = ((uint32_t)data[0] << 8) | (uint32_t)data[1];
 
-                    if ((dlen == 2U) && (hex_to_u32(data, 2U, &upper) == 0)) {
                         base_hex = upper << 16;
                     } else {
                         s_bad_lines++;

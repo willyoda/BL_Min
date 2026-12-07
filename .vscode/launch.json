@@ -30,10 +30,10 @@
       "type": "cortex-debug",
       "request": "launch",
       "servertype": "openocd",
-      "cwd": "${workspaceFolder}/myled_slow_64K",
-      "executable": "${workspaceFolder}/myled_slow_64K/GD ARM MCU Debug/myled_slow_64K.elf",
+      "cwd": "D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/workspace/myled_slow_64K",
+      "executable": "D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/workspace/myled_slow_64K/GD ARM MCU Debug/myled_slow_64K.elf",
       "configFiles": [
-        "${workspaceFolder}/myled_slow_64K/openocd_gdlink/openocd_gdlink.cfg"
+        "D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/workspace/myled_slow_64K/openocd_gdlink/openocd_gdlink.cfg"
       ],
       "serverpath": "D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/plugins/com.gd.tools.openocd_1.0.5.202610230124/Tools/OpenOCD/bin/openocd.exe",
       "armToolchainPath": "D:/gd_src/GD32EB_v1.5.12_Rel/GD32EB/plugins/com.gd.tools.gdarmgcc15.2.1_2.0.0.202610230632/Tools/GdARMGCC15.2.1/bin",
