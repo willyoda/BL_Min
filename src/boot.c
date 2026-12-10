@@ -7,6 +7,7 @@
 #include "gd32h73x_75x.h"
 #include "systick.h"
 #include "download.h"
+#include "crc32.h"
 
 static int bank_sp_ok(uint32_t sp)
 {
@@ -76,12 +77,10 @@ static int bank_is_ab(uint32_t bank)
     return ((bank == PARAM_BANK_A) || (bank == PARAM_BANK_B)) ? 1 : 0;
 }
 
-/* step 6 will replace this stub with a real image CRC check */
+/* P2 / step 15: recompute whole-bank CRC and compare with fw_x_crc */
 static int bank_crc_ok(uint32_t base, uint32_t expect)
 {
-    (void)base;
-    (void)expect;
-    return 1;
+    return (crc32_flash(base, CRC32_IMAGE_SIZE) == expect) ? 1 : 0;
 }
 
 static void jump_or_recover(uint32_t bank)
@@ -153,7 +152,7 @@ int32_t boot_main(void)
 
         expect_crc = (rec.pending_bank == PARAM_BANK_B) ? rec.fw_b_crc : rec.fw_a_crc;
         if (!bank_crc_ok(boot_bank_base(rec.pending_bank), expect_crc)) {
-            do_rollback(&rec); /* defense 1 — stub always OK until step 6 */
+            do_rollback(&rec); /* defense 1 — CRC mismatch */
         }
 
         if (rec.boot_try_count >= BOOT_MAX_TRY) {

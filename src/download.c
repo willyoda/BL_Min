@@ -19,6 +19,7 @@
 #include "param.h"
 #include "boot.h"
 #include "systick.h"
+#include "crc32.h"
 
 #define DL_LED1   GPIO_PIN_6
 #define DL_LED2   GPIO_PIN_7
@@ -222,33 +223,6 @@ static int ihex_parse(const uint8_t *line, uint32_t len,
     return 0;
 }
 
-/* IEEE 802.3 CRC-32, identical to param.c so lesson 05 can verify it. */
-static uint32_t flash_crc32(uint32_t base, uint32_t len)
-{
-    uint8_t buf[256U];
-    uint32_t crc = 0xFFFFFFFFU;
-    static const uint32_t table[16] = {
-        0x00000000U, 0x1DB71064U, 0x3B6E20C8U, 0x26D930ACU,
-        0x76DC4190U, 0x6B6B51F4U, 0x4DB26158U, 0x5005713CU,
-        0xEDB88320U, 0xF00F9344U, 0xD6D6A3E8U, 0xCB61B38CU,
-        0x9B64C2B0U, 0x86D3D2D4U, 0xA00AE278U, 0xBDBDF21CU
-    };
-    uint32_t off;
-
-    for (off = 0U; off < len; off += sizeof(buf)) {
-        uint32_t chunk = (len - off) > sizeof(buf) ? sizeof(buf) : (len - off);
-        uint32_t i;
-
-        flash_read(base + off, buf, chunk);
-        for (i = 0U; i < chunk; i++) {
-            crc ^= buf[i];
-            crc = table[crc & 0x0FU] ^ (crc >> 4);
-            crc = table[crc & 0x0FU] ^ (crc >> 4);
-        }
-    }
-    return crc ^ 0xFFFFFFFFU;
-}
-
 static void download_fail(uint32_t code)
 {
     led_mask(DL_LEDS, 0);
@@ -410,8 +384,8 @@ int32_t download_mode(uint32_t target_bank)
         download_fail(6U);
     }
 
-    /* ⑤ whole-bank CRC, written into the parameter record */
-    crc = flash_crc32(base, 0x100000U);
+    /* ⑤ whole-bank CRC (⑨), written into the parameter record */
+    crc = crc32_flash(base, CRC32_IMAGE_SIZE);
     uart_puts("CRC=");
     {
         char tmp[9U];
