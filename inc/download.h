@@ -24,6 +24,13 @@
  */
 int32_t download_mode(uint32_t target_bank);
 
+/*
+ * Enter upgrade UI: print ACTIVE, default = opposite bank.
+ * Operator may send 'A'/'B' within a few seconds; timeout keeps DEFAULT.
+ * Returns PARAM_BANK_A or PARAM_BANK_B.
+ */
+uint32_t download_select_target_bank(void);
+
 /* called from USART0_IRQHandler; only moves bytes, never touches Flash */
 void download_uart_rx_isr(void);
 

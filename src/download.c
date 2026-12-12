@@ -64,10 +64,23 @@ static void uart_puts(const char *s)
     }
 }
 
-void download_uart_init(void)
+#define SELECT_TIMEOUT_MS  10000U
+
+static void uart_puts_bank(uint32_t bank)
 {
-    /* GD32H757V-START on-board CH340: USART0_TX=PB14, USART0_RX=PB15 (AF4).
-     * (EVAL macros often use PA9/PA10 AF7 — wrong for this START USB-UART.) */
+    if (bank == PARAM_BANK_A) {
+        uart_puts("A");
+    } else if (bank == PARAM_BANK_B) {
+        uart_puts("B");
+    } else {
+        uart_puts("?");
+    }
+}
+
+/* TX+RX, no IRQ — used while picking A/B so keys do not enter the HEX buffer */
+static void download_uart_init_poll(void)
+{
+    /* GD32H757V-START on-board CH340: USART0_TX=PB14, USART0_RX=PB15 (AF4). */
     rcu_periph_clock_enable(RCU_GPIOB);
     rcu_periph_clock_enable(RCU_USART0);
 
@@ -75,6 +88,7 @@ void download_uart_init(void)
     gpio_mode_set(GPIOB, GPIO_MODE_AF, GPIO_PUPD_PULLUP, GPIO_PIN_14 | GPIO_PIN_15);
     gpio_output_options_set(GPIOB, GPIO_OTYPE_PP, GPIO_OSPEED_60MHZ, GPIO_PIN_14);
 
+    nvic_irq_disable(USART0_IRQn);
     usart_deinit(USART0);
     usart_baudrate_set(USART0, DOWNLOAD_BAUDRATE);
     usart_word_length_set(USART0, USART_WL_8BIT);
@@ -84,9 +98,63 @@ void download_uart_init(void)
     usart_hardware_flow_cts_config(USART0, USART_CTS_DISABLE);
     usart_transmit_config(USART0, USART_TRANSMIT_ENABLE);
     usart_receive_config(USART0, USART_RECEIVE_ENABLE);
+    usart_interrupt_disable(USART0, USART_INT_RBNE);
+    usart_enable(USART0);
+}
+
+void download_uart_init(void)
+{
+    download_uart_init_poll();
     usart_interrupt_enable(USART0, USART_INT_RBNE);
     nvic_irq_enable(USART0_IRQn, 0U, 0U);
-    usart_enable(USART0);
+}
+
+uint32_t download_select_target_bank(void)
+{
+    param_record_t rec;
+    uint32_t active = PARAM_BANK_A;
+    uint32_t target;
+    uint32_t t;
+
+    if (param_load(&rec) == PARAM_OK) {
+        if ((rec.active_bank == PARAM_BANK_A) || (rec.active_bank == PARAM_BANK_B)) {
+            active = rec.active_bank;
+        }
+    }
+    /* Default: upgrade the inactive bank so the running image stays safe */
+    target = (active == PARAM_BANK_A) ? PARAM_BANK_B : PARAM_BANK_A;
+
+    download_uart_init_poll();
+
+    uart_puts("UPGRADE\r\nACTIVE=");
+    uart_puts_bank(active);
+    uart_puts(" DEFAULT=");
+    uart_puts_bank(target);
+    uart_puts("\r\nSend A or B to choose target (");
+    /* timeout seconds as digit string — keep simple: fixed 10s text */
+    uart_puts("10s");
+    uart_puts(" -> DEFAULT)\r\n");
+
+    for (t = 0U; t < SELECT_TIMEOUT_MS; t++) {
+        if (usart_flag_get(USART0, USART_FLAG_RBNE) != RESET) {
+            uint8_t c = (uint8_t)usart_data_receive(USART0);
+
+            if ((c == (uint8_t)'A') || (c == (uint8_t)'a')) {
+                target = PARAM_BANK_A;
+                break;
+            }
+            if ((c == (uint8_t)'B') || (c == (uint8_t)'b')) {
+                target = PARAM_BANK_B;
+                break;
+            }
+        }
+        delay_1ms(1U);
+    }
+
+    uart_puts("TARGET=");
+    uart_puts_bank(target);
+    uart_puts("\r\n");
+    return target;
 }
 
 /* ISR: only move bytes into SRAM, never erase or program flash here. */

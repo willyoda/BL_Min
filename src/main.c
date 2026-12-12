@@ -411,13 +411,16 @@ int main(void)
 #if (BL_EXPERIMENT_MODE == 3)
     /* PA0 at reset:
      *   short hold (~100 ms) -> toggle A/B, then jump
-     *   long hold  (>2 s)    -> stay in BL and receive an Intel HEX image into B
+     *   long hold  (>2 s)    -> upgrade: print ACTIVE, pick A/B (default=opposite)
      * Plain reset does nothing. */
     key_init();
     if (key_held_ms(100U)) {
         if (key_held_ms(2000U)) {
+            uint32_t target;
+
             led_blink_mask(LED4, 3U, 100U, 100U); /* upgrade mode marker */
-            download_mode(PARAM_BANK_B);
+            target = download_select_target_bank();
+            download_mode(target);
         } else {
             led_blink_mask(LED2 | LED3, 2U, 100U, 100U); /* switch request accepted */
             if (param_request_bank_switch() != PARAM_OK) {
