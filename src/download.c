@@ -223,11 +223,30 @@ static int ihex_parse(const uint8_t *line, uint32_t len,
     return 0;
 }
 
-static void download_fail(uint32_t code)
+/* Serial shows "FAIL N"; names make call sites readable. */
+typedef enum {
+    DL_FAIL_PARAM_LOAD_INTENT     = 1,  /* enter download: load param */
+    DL_FAIL_PARAM_SAVE_INTENT     = 2,  /* enter download: save DOWNLOADING */
+    DL_FAIL_RX_OVERFLOW           = 3,  /* HEX text buffer full */
+    DL_FAIL_RX_TIMEOUT            = 4,  /* no EOF before timeout */
+    DL_FAIL_ERASE                 = 5,  /* pending-bank erase */
+    DL_FAIL_WRITE_OR_EMPTY        = 6,  /* bad HEX lines or nothing written */
+    DL_FAIL_PARAM_LOAD_VERIFYING  = 7,  /* before STATE_VERIFYING */
+    DL_FAIL_PARAM_SAVE_VERIFYING  = 8,  /* save STATE_VERIFYING */
+    DL_FAIL_PARAM_LOAD_PENDING    = 9,  /* before PENDING_BOOT + CRC store */
+    DL_FAIL_PARAM_SAVE_PENDING    = 10  /* save PENDING_BOOT */
+} download_fail_code_t;
+
+static void download_fail(download_fail_code_t code)
 {
+    uint32_t n = (uint32_t)code;
+
     led_mask(DL_LEDS, 0);
     uart_puts("FAIL ");
-    uart_putc((char)('0' + (char)(code & 0x0FU)));
+    if (n >= 10U) {
+        uart_putc((char)('0' + (char)(n / 10U)));
+    }
+    uart_putc((char)('0' + (char)(n % 10U)));
     uart_putc('\r');
     uart_putc('\n');
     while (1) {
@@ -259,13 +278,13 @@ int32_t download_mode(uint32_t target_bank)
     /* ① record intent first: a power loss here stays in BL for retransmit */
     err = param_load(&rec);
     if (err != PARAM_OK) {
-        download_fail(1U);
+        download_fail(DL_FAIL_PARAM_LOAD_INTENT);
     }
     rec.pending_bank = target_bank;
     rec.state = STATE_DOWNLOADING;
     rec.boot_try_count = 0U;
     if (param_save(&rec) != PARAM_OK) {
-        download_fail(2U);
+        download_fail(DL_FAIL_PARAM_SAVE_INTENT);
     }
 
     /* reset receiver state */
@@ -292,10 +311,10 @@ int32_t download_mode(uint32_t target_bank)
         }
     }
     if (s_rx_overflow != 0U) {
-        download_fail(3U);
+        download_fail(DL_FAIL_RX_OVERFLOW);
     }
     if (s_rx_eof == 0U) {
-        download_fail(4U);
+        download_fail(DL_FAIL_RX_TIMEOUT);
     }
     led_mask(DL_LED2 | DL_LED3, 0);
 
@@ -305,7 +324,7 @@ int32_t download_mode(uint32_t target_bank)
     for (sector = 0U; sector < (0x100000U / FLASH_SECTOR_SIZE); sector++) {
         err = flash_erase_sector(base + sector * FLASH_SECTOR_SIZE);
         if (err != FLASH_OK) {
-            download_fail(5U);
+            download_fail(DL_FAIL_ERASE);
         }
         if ((sector % 32U) == 0U) {
             led_mask(DL_LED3, 1);
@@ -381,10 +400,25 @@ int32_t download_mode(uint32_t target_bank)
     uart_puts("\r\n");
 
     if ((s_bad_lines != 0U) || (s_written_lines == 0U)) {
-        download_fail(6U);
+        download_fail(DL_FAIL_WRITE_OR_EMPTY);
     }
 
-    /* ⑤ whole-bank CRC (⑨), written into the parameter record */
+    /*
+     * ⑧ VERIFYING (P3 / 实验向 b)：写完后显式落盘该态，再算 CRC 记账。
+     * 真比对仍在上电 ⑮ bank_crc_ok；此处无上位机期望 CRC 可对。
+     */
+    uart_puts("VERIFYING\r\n");
+    if (param_load(&rec) != PARAM_OK) {
+        download_fail(DL_FAIL_PARAM_LOAD_VERIFYING);
+    }
+    rec.state = STATE_VERIFYING;
+    rec.pending_bank = target_bank;
+    rec.boot_try_count = 0U;
+    if (param_save(&rec) != PARAM_OK) {
+        download_fail(DL_FAIL_PARAM_SAVE_VERIFYING);
+    }
+
+    /* ⑨ whole-bank CRC — record fingerprint, then allow trial boot */
     crc = crc32_flash(base, CRC32_IMAGE_SIZE);
     uart_puts("CRC=");
     {
@@ -403,7 +437,7 @@ int32_t download_mode(uint32_t target_bank)
     uart_putc('\n');
 
     if (param_load(&rec) != PARAM_OK) {
-        download_fail(7U);
+        download_fail(DL_FAIL_PARAM_LOAD_PENDING);
     }
     if (target_bank == PARAM_BANK_B) {
         rec.fw_b_crc = crc;
@@ -414,7 +448,7 @@ int32_t download_mode(uint32_t target_bank)
     rec.pending_bank = target_bank;
     rec.boot_try_count = 0U;
     if (param_save(&rec) != PARAM_OK) {
-        download_fail(8U);
+        download_fail(DL_FAIL_PARAM_SAVE_PENDING);
     }
 
     uart_puts("RESET\r\n");
