@@ -54,14 +54,17 @@ int32_t jump_to_bank(uint32_t base)
     }
 
     /*
-     * Minimal handoff: no CleanInvalidate (known hang). Leave caches as-is;
-     * App SystemInit/cache_enable will rebuild. Clear SysTick only.
+     * Handoff: invalidate BL-residual I-Cache so the App does not fetch stale
+     * BL instructions after jump (root cause of post-jump hangs).
+     * I-Cache only — never CleanInvalidateDCache here (known hang).
+     * SysTick is cleared; D-Cache state is left for App SystemInit.
      */
     __disable_irq();
     SysTick->CTRL = 0U;
     SysTick->LOAD = 0U;
     SysTick->VAL  = 0U;
     SCB->VTOR = base;
+    SCB_InvalidateICache();
     __DSB();
     __ISB();
 
