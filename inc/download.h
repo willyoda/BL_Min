@@ -37,4 +37,14 @@ void download_uart_rx_isr(void);
 /* USART0 init: 115200-8-N-1, RXNE interrupt enabled */
 void download_uart_init(void);
 
+/* Poll-mode USART0 + puts — boot_main breadcrumbs (no RX IRQ) */
+void bl_trace(const char *s);
+
+/*
+ * After a full-bank program, FMC param_save often hangs. Stash bank+CRC in
+ * DTCM .noinit, soft-reset, then commit PENDING on the next cold boot_main.
+ * Returns 1 if a stash was consumed and param was updated to PENDING_BOOT.
+ */
+int dl_commit_consume(void);
+
 #endif /* DOWNLOAD_H */

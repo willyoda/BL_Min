@@ -41,6 +41,8 @@ int32_t flash_erase_sector(uint32_t addr)
         return FLASH_ERR_ADDR;
     }
 
+    __DSB();
+    __ISB();
     __disable_irq();
     fmc_unlock();
     flash_clear_status_flags();
@@ -72,6 +74,8 @@ int32_t flash_write(uint32_t addr, const uint8_t *buf, uint32_t len)
         return FLASH_ERR_ADDR;
     }
 
+    __DSB();
+    __ISB();
     __disable_irq();
     fmc_unlock();
     flash_clear_status_flags();

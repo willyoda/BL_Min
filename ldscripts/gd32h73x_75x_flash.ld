@@ -187,6 +187,15 @@ SECTIONS
     _edtcmram = .;
   } > DTCMRAM AT> FLASH
 
+  /* Survives NVIC_SystemReset (startup only clears .bss). DTCM is not D-cached. */
+  .noinit (NOLOAD) :
+  {
+    . = ALIGN(4);
+    *(.noinit)
+    *(.noinit*)
+    . = ALIGN(4);
+  } > DTCMRAM
+
   _sisram0 = LOADADDR(.sram0);
   .sram0 :
   {

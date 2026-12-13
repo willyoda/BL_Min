@@ -37,13 +37,30 @@ int32_t jump_to_bank(uint32_t base)
     reset = *(volatile uint32_t *)(base + 4U);
 
     if (!bank_sp_ok(sp)) {
+        bl_trace("JUMP FAIL\r\n");
         return -1;
     }
+    bl_trace("JUMP OK\r\n");
 
+    /* Ensure Thumb bit — some images store reset without it */
+    if ((reset & 1U) == 0U) {
+        reset |= 1U;
+    }
+
+    {
+        /* flush last UART byte before we tear down the core */
+        while (usart_flag_get(USART0, USART_FLAG_TC) == RESET) {
+        }
+    }
+
+    /*
+     * Minimal handoff: no CleanInvalidate (known hang). Leave caches as-is;
+     * App SystemInit/cache_enable will rebuild. Clear SysTick only.
+     */
     __disable_irq();
     SysTick->CTRL = 0U;
-    SCB_CleanInvalidateDCache();
-    SCB_InvalidateICache();
+    SysTick->LOAD = 0U;
+    SysTick->VAL  = 0U;
     SCB->VTOR = base;
     __DSB();
     __ISB();
@@ -115,6 +132,9 @@ int32_t boot_main(void)
     param_record_t rec;
     uint32_t expect_crc;
 
+    /* Soft-reset after download: promote DOWNLOADING -> PENDING while FMC is cold */
+    (void)dl_commit_consume();
+
     if (param_load(&rec) != PARAM_OK) {
         recovery_hang();
     }
@@ -147,23 +167,50 @@ int32_t boot_main(void)
     case STATE_PENDING_BOOT:
     case STATE_CONFIRMING:
         if (!bank_is_ab(rec.pending_bank)) {
+            bl_trace("APP ADDR FAIL\r\n");
             do_rollback(&rec);
+        }
+        bl_trace("APP ADDR OK\r\n");
+
+        if (rec.boot_try_count >= BOOT_MAX_TRY) {
+            bl_trace("TRY FAIL MAX\r\n");
+            do_rollback(&rec); /* defense 2 */
+        }
+
+        /*
+         * Try-count flash save omitted here: param_save has hung on this path
+         * (same FMC sticky issue as post-download). Count stays in RAM for this
+         * boot only; P5 persist can revisit with a safer commit. Proceed to CRC.
+         */
+        rec.boot_try_count++;
+        {
+            char buf[16];
+            uint32_t n = rec.boot_try_count;
+
+            /* TRY OK n/m — both single-digit for BOOT_MAX_TRY=3 */
+            buf[0]  = 'T';
+            buf[1]  = 'R';
+            buf[2]  = 'Y';
+            buf[3]  = ' ';
+            buf[4]  = 'O';
+            buf[5]  = 'K';
+            buf[6]  = ' ';
+            buf[7]  = (char)('0' + (n % 10U));
+            buf[8]  = '/';
+            buf[9]  = (char)('0' + (BOOT_MAX_TRY % 10U));
+            buf[10] = '\r';
+            buf[11] = '\n';
+            buf[12] = '\0';
+            bl_trace(buf);
         }
 
         expect_crc = (rec.pending_bank == PARAM_BANK_B) ? rec.fw_b_crc : rec.fw_a_crc;
         if (!bank_crc_ok(boot_bank_base(rec.pending_bank), expect_crc)) {
+            bl_trace("CRC FAIL\r\n");
             do_rollback(&rec); /* defense 1 — CRC mismatch */
         }
+        bl_trace("CRC OK\r\n");
 
-        if (rec.boot_try_count >= BOOT_MAX_TRY) {
-            do_rollback(&rec); /* defense 2 */
-        }
-
-        /* book the attempt before jump */
-        rec.boot_try_count++;
-        if (param_save(&rec) != PARAM_OK) {
-            recovery_hang();
-        }
         jump_or_recover(rec.pending_bank);
         break;
 

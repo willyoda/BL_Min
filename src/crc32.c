@@ -4,7 +4,7 @@
 */
 
 #include "crc32.h"
-#include "flash_ops.h"
+#include <string.h>
 
 static const uint32_t s_crc_nibble_table[16] = {
     0x00000000U, 0x1DB71064U, 0x3B6E20C8U, 0x26D930ACU,
@@ -36,11 +36,17 @@ uint32_t crc32_flash(uint32_t base, uint32_t len)
     uint32_t crc = 0xFFFFFFFFU;
     uint32_t off;
 
+    /*
+     * Raw Flash read only — avoid bulk SCB_*DCache during/after program.
+     * Full-cache clean here previously preceded FMC hangs on the next param_save.
+     */
+    (void)0;
+
     for (off = 0U; off < len; off += sizeof(buf)) {
         uint32_t chunk = (len - off) > sizeof(buf) ? (uint32_t)sizeof(buf) : (len - off);
         uint32_t i;
 
-        flash_read(base + off, buf, chunk);
+        memcpy(buf, (const void *)(base + off), chunk);
         for (i = 0U; i < chunk; i++) {
             crc ^= buf[i];
             crc = s_crc_nibble_table[crc & 0x0FU] ^ (crc >> 4);

@@ -400,7 +400,7 @@ static void param_dual_experiment(void)
 
 int main(void)
 {
-     cache_enable();
+    cache_enable();
     systick_config();
 
     rcu_periph_clock_enable(RCU_GPIOC);
@@ -412,20 +412,35 @@ int main(void)
     /* PA0 at reset:
      *   short hold (~100 ms) -> toggle A/B, then jump
      *   long hold  (>2 s)    -> upgrade: print ACTIVE, pick A/B (default=opposite)
-     * Plain reset does nothing. */
-    key_init();
-    if (key_held_ms(100U)) {
-        if (key_held_ms(2000U)) {
-            uint32_t target;
+     * Plain reset does nothing.
+     * Soft-reset after download often still has PA0 held — do not steal
+     * PENDING/DOWNLOADING arbitration back into the upgrade UI. */
+    {
+        param_record_t peek;
+        int key_ok = 1;
 
-            led_blink_mask(LED4, 3U, 100U, 100U); /* upgrade mode marker */
-            target = download_select_target_bank();
-            download_mode(target);
-        } else {
-            led_blink_mask(LED2 | LED3, 2U, 100U, 100U); /* switch request accepted */
-            if (param_request_bank_switch() != PARAM_OK) {
-                led_blink_mask(LED4, 5U, 80U, 80U);      /* no valid param slot */
-                while (1) {
+        if (param_load(&peek) == PARAM_OK) {
+            if ((peek.state == STATE_PENDING_BOOT) ||
+                (peek.state == STATE_CONFIRMING) ||
+                (peek.state == STATE_DOWNLOADING)) {
+                key_ok = 0;
+            }
+        }
+
+        key_init();
+        if (key_ok && key_held_ms(100U)) {
+            if (key_held_ms(2000U)) {
+                uint32_t target;
+
+                led_blink_mask(LED4, 3U, 100U, 100U); /* upgrade mode marker */
+                target = download_select_target_bank();
+                download_mode(target);
+            } else {
+                led_blink_mask(LED2 | LED3, 2U, 100U, 100U); /* switch request accepted */
+                if (param_request_bank_switch() != PARAM_OK) {
+                    led_blink_mask(LED4, 5U, 80U, 80U);      /* no valid param slot */
+                    while (1) {
+                    }
                 }
             }
         }

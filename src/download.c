@@ -62,6 +62,7 @@ static void uart_puts(const char *s)
     while (*s != '\0') {
         uart_putc(*s++);
     }
+    delay_1ms(10U); /* pace every message for serial terminal readability */
 }
 
 #define SELECT_TIMEOUT_MS  10000U
@@ -107,6 +108,81 @@ void download_uart_init(void)
     download_uart_init_poll();
     usart_interrupt_enable(USART0, USART_INT_RBNE);
     nvic_irq_enable(USART0_IRQn, 0U, 0U);
+}
+
+void bl_trace(const char *s)
+{
+    static uint8_t inited;
+
+    if (inited == 0U) {
+        download_uart_init_poll();
+        inited = 1U;
+    }
+    uart_puts(s);
+}
+
+static void uart_flush_tx(void)
+{
+    while (usart_flag_get(USART0, USART_FLAG_TC) == RESET) {
+    }
+}
+
+#define DL_COMMIT_MAGIC  0xD10C0A11U
+
+typedef struct {
+    uint32_t magic;
+    uint32_t bank;
+    uint32_t crc;
+} dl_commit_t;
+
+/* DTCM .noinit: survives soft reset, not wiped with .bss, not D-cached */
+static volatile dl_commit_t s_dl_commit __attribute__((section(".noinit")));
+
+static void dl_commit_stash(uint32_t bank, uint32_t crc)
+{
+    s_dl_commit.bank = bank;
+    s_dl_commit.crc = crc;
+    s_dl_commit.magic = DL_COMMIT_MAGIC;
+    __DSB();
+    __ISB();
+}
+
+int dl_commit_consume(void)
+{
+    param_record_t rec;
+    uint32_t bank;
+    uint32_t crc;
+
+    if (s_dl_commit.magic != DL_COMMIT_MAGIC) {
+        return 0;
+    }
+
+    bank = s_dl_commit.bank;
+    crc = s_dl_commit.crc;
+    s_dl_commit.magic = 0U;
+    __DSB();
+
+    if ((bank != PARAM_BANK_A) && (bank != PARAM_BANK_B)) {
+        return 0;
+    }
+
+    if (param_load(&rec) != PARAM_OK) {
+        return 0;
+    }
+    if (bank == PARAM_BANK_B) {
+        rec.fw_b_crc = crc;
+    } else {
+        rec.fw_a_crc = crc;
+    }
+    rec.state = STATE_PENDING_BOOT;
+    rec.pending_bank = bank;
+    rec.boot_try_count = 0U;
+    if (param_save(&rec) != PARAM_OK) {
+        bl_trace("COMMIT FAIL\r\n");
+        return 0;
+    }
+    bl_trace("COMMIT OK\r\n");
+    return 1;
 }
 
 uint32_t download_select_target_bank(void)
@@ -424,14 +500,16 @@ int32_t download_mode(uint32_t target_bank)
 
                     if (((dlen & 3U) != 0U) || ((full & 3U) != 0U) ||
                         (full < base) || ((full + (uint32_t)dlen) > (base + 0x100000U))) {
+                        /* address / length / bank-window reject (before FMC) */
                         s_bad_lines++;
                         uart_putc('!');
                     } else if (flash_write(full, data, (uint32_t)dlen) != FLASH_OK) {
+                        /* FMC program / verify failed while writing */
                         s_bad_lines++;
-                        uart_putc('!');
+                        uart_putc('.');
                     } else {
                         s_written_lines++;
-                        uart_putc('.');
+                        uart_putc('*');
                     }
                     break;
                 }
@@ -443,19 +521,20 @@ int32_t download_mode(uint32_t target_bank)
                         base_hex = upper << 16;
                     } else {
                         s_bad_lines++;
-                        uart_putc('!');
+                        uart_putc('%'); /* bad 0x04 length */
                     }
                     break;
                 }
                 case 0x05U:
-                    /* start linear address: BL uses its own vector, ignore */
+                    /* start linear address: BL uses its own vector — ignore, not an error */
+                    uart_putc('-');
                     break;
                 case 0x01U:
                     done = 1;
                     break;
                 default:
-                    s_bad_lines++;
-                    uart_putc('!');
+                    /* unsupported TT (e.g. 02/03): skip, not counted as bad */
+                    uart_putc('?');
                     break;
                 }
             } else {
@@ -472,21 +551,15 @@ int32_t download_mode(uint32_t target_bank)
     }
 
     /*
-     * ⑧ VERIFYING (P3 / 实验向 b)：写完后显式落盘该态，再算 CRC 记账。
-     * 真比对仍在上电 ⑮ bank_crc_ok；此处无上位机期望 CRC 可对。
+     * ⑧ VERIFYING：串口阶段名保留；整片擦写后立刻再 param_save 易把 FMC 卡死，
+     * 故此处不落盘 VERIFYING，算完 CRC 后一次写入 PENDING_BOOT + fw_x_crc。
+     * 断电语义仍靠开头的 DOWNLOADING；真比对在上电 ⑮。
      */
     uart_puts("VERIFYING\r\n");
-    if (param_load(&rec) != PARAM_OK) {
-        download_fail(DL_FAIL_PARAM_LOAD_VERIFYING);
-    }
-    rec.state = STATE_VERIFYING;
-    rec.pending_bank = target_bank;
-    rec.boot_try_count = 0U;
-    if (param_save(&rec) != PARAM_OK) {
-        download_fail(DL_FAIL_PARAM_SAVE_VERIFYING);
-    }
+    usart_interrupt_disable(USART0, USART_INT_RBNE);
+    nvic_irq_disable(USART0_IRQn);
 
-    /* ⑨ whole-bank CRC — record fingerprint, then allow trial boot */
+    /* One line only: CRC=xxxxxxxx (avoid redundant "CRC..." then "CRC=") */
     crc = crc32_flash(base, CRC32_IMAGE_SIZE);
     uart_puts("CRC=");
     {
@@ -504,25 +577,20 @@ int32_t download_mode(uint32_t target_bank)
     uart_putc('\r');
     uart_putc('\n');
 
-    if (param_load(&rec) != PARAM_OK) {
-        download_fail(DL_FAIL_PARAM_LOAD_PENDING);
-    }
-    if (target_bank == PARAM_BANK_B) {
-        rec.fw_b_crc = crc;
-    } else {
-        rec.fw_a_crc = crc;
-    }
-    rec.state = STATE_PENDING_BOOT;
-    rec.pending_bank = target_bank;
-    rec.boot_try_count = 0U;
-    if (param_save(&rec) != PARAM_OK) {
-        download_fail(DL_FAIL_PARAM_SAVE_PENDING);
-    }
-
+    /*
+     * Do NOT param_save here — after 1MB program + CRC walk, FMC erase/write
+     * of the param slot hangs intermittently. Stash bank+CRC in DTCM .noinit,
+     * soft-reset (flash controller re-inits), boot_main commits PENDING.
+     * Flash param still holds DOWNLOADING until that commit.
+     */
+    uart_puts("PENDING...\r\n");
+    dl_commit_stash(target_bank, crc);
     uart_puts("RESET\r\n");
+    uart_flush_tx();
     led_mask(DL_LEDS, 0);
-    delay_1ms(50U);
+    delay_1ms(20U);
+    __DSB();
     NVIC_SystemReset();
-
-    return 0; /* not reached */
+    while (1) {
+    }
 }
