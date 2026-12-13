@@ -62,7 +62,7 @@ static void uart_puts(const char *s)
     while (*s != '\0') {
         uart_putc(*s++);
     }
-    delay_1ms(10U); /* pace every message for serial terminal readability */
+    delay_1ms(0U); /* EXP-A: 0ms — isolate whether BL's 10ms pacing affects App boot */
 }
 
 #define SELECT_TIMEOUT_MS  10000U

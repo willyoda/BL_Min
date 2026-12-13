@@ -14,6 +14,14 @@ static void flash_clear_status_flags(void)
     fmc_flag_clear(FMC_FLAG_PGSERR);
     fmc_flag_clear(FMC_FLAG_RPERR);
     fmc_flag_clear(FMC_FLAG_RSERR);
+    /*
+     * LAYOUT CONTROL: three extra fmc_flag_clear calls to keep the exact code
+     * size / function addresses identical to the ECC variant, but clearing a
+     * flag that is already cleared above (END). Isolates layout vs function.
+     */
+    fmc_flag_clear(FMC_FLAG_END);
+    fmc_flag_clear(FMC_FLAG_END);
+    fmc_flag_clear(FMC_FLAG_END);
 }
 
 static void flash_invalidate_dcache(uint32_t addr, uint32_t len)
