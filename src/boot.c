@@ -1,6 +1,6 @@
 /*!
     \file    boot.c
-    \brief   App jump + boot arbitration (IDLE / pending try / rollback)
+    \brief   App 跳转 + 启动仲裁（IDLE / 试启动 pending / 回滚）
 */
 
 #include "boot.h"
@@ -54,10 +54,10 @@ int32_t jump_to_bank(uint32_t base)
     }
 
     /*
-     * Handoff: invalidate BL-residual I-Cache so the App does not fetch stale
-     * BL instructions after jump (root cause of post-jump hangs).
-     * I-Cache only — never CleanInvalidateDCache here (known hang).
-     * SysTick is cleared; D-Cache state is left for App SystemInit.
+     * 交接：作废 BL 残留的 I-Cache，避免跳转后 App 取到过时的
+     * BL 指令（这正是跳转后卡死的根本原因）。
+     * 只清 I-Cache —— 这里绝不能调用 CleanInvalidateDCache（已知会卡死）。
+     * SysTick 在此清掉；D-Cache 留给 App 的 SystemInit 处理。
      */
     __disable_irq();
     SysTick->CTRL = 0U;
@@ -114,8 +114,8 @@ static void jump_or_recover(uint32_t bank)
 }
 
 /*
- * Clear pending trial; do NOT change active_bank.
- * Saves then jumps active. Does not return on success.
+ * 清除待验证的试启动记录；不改动 active_bank。
+ * 先落盘参数，再跳转到活动区；成功则不返回。
  */
 static void do_rollback(param_record_t *rec)
 {
@@ -181,9 +181,9 @@ int32_t boot_main(void)
         }
 
         /*
-         * Try-count flash save omitted here: param_save has hung on this path
-         * (same FMC sticky issue as post-download). Count stays in RAM for this
-         * boot only; P5 persist can revisit with a safer commit. Proceed to CRC.
+         * 这里不做试启动计数的落盘：param_save 在这条路径上曾卡住
+         * （与下载后同样的 FMC 粘滞标志问题）。计数只在本次启动的 RAM 里保留；
+         * P5 阶段可以用更安全的提交方式再补上落盘。继续往下做 CRC 校验。
          */
         rec.boot_try_count++;
         {

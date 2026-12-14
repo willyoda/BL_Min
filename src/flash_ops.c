@@ -1,6 +1,6 @@
 /*!
     \file    flash_ops.c
-    \brief   internal Flash erase / program / read helpers for bootloader
+    \brief   Bootloader 内部 Flash 擦除 / 编程 / 读取辅助函数
 */
 
 #include "gd32h73x_75x.h"
@@ -15,13 +15,14 @@ static void flash_clear_status_flags(void)
     fmc_flag_clear(FMC_FLAG_RPERR);
     fmc_flag_clear(FMC_FLAG_RSERR);
     /*
-     * LAYOUT CONTROL: three extra fmc_flag_clear calls to keep the exact code
-     * size / function addresses identical to the ECC variant, but clearing a
-     * flag that is already cleared above (END). Isolates layout vs function.
+     * 补齐 ECC / 选项字节的粘滞错误标志：
+     * fmc_state_get() 会把这三个中的任意一个判为非 READY，
+     * flash_map_fmc_state() 再映射成 FLASH_ERR_TIMEOUT；
+     * 标志不会自动清除，一旦置位，后续每次擦写都会失败，必须每次操作前清干净。
      */
-    fmc_flag_clear(FMC_FLAG_END);
-    fmc_flag_clear(FMC_FLAG_END);
-    fmc_flag_clear(FMC_FLAG_END);
+    fmc_flag_clear(FMC_FLAG_ECCCOR);
+    fmc_flag_clear(FMC_FLAG_ECCDET);
+    fmc_flag_clear(FMC_FLAG_OBMERR);
 }
 
 static void flash_invalidate_dcache(uint32_t addr, uint32_t len)
@@ -41,7 +42,7 @@ int32_t flash_erase_sector(uint32_t addr)
 {
     fmc_state_enum st;
 
-    /* never erase the running bootloader image */
+    /* 绝不擦除正在运行的 Bootloader 镜像 */
     if (addr < (PART_BL_BASE + PART_BL_SIZE)) {
         return FLASH_ERR_ADDR;
     }
@@ -65,7 +66,7 @@ int32_t flash_erase_sector(uint32_t addr)
         return flash_map_fmc_state(st);
     }
 
-    /* Flash content changed under D-Cache: drop stale lines before any readback */
+    /* Flash 内容在 D-Cache 开启时被改写：回读之前先丢弃失效的缓存行 */
     flash_invalidate_dcache(addr & ~(FLASH_SECTOR_SIZE - 1U), FLASH_SECTOR_SIZE);
     return FLASH_OK;
 }
@@ -107,7 +108,7 @@ int32_t flash_write(uint32_t addr, const uint8_t *buf, uint32_t len)
 
     flash_invalidate_dcache(addr, len);
 
-    /* integrity always comes from readback, not from trusting FMC status alone */
+    /* 完整性一律以回读为准，不能只相信 FMC 返回的状态 */
     for (i = 0U; i < len; i += 4U) {
         uint32_t expect;
 
